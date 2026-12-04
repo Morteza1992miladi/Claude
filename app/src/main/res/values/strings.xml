@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">کلون‌ساز</string>
+    <string name="tab_my_clones">کلون‌های من</string>
+    <string name="tab_create_clone">ساخت کلون</string>
+    <string name="hero_title">استودیو کلون و آیکون‌های رنگی</string>
+    <string name="hero_subtitle">از هر برنامه یا وب‌سایت تا ۲۰ نسخه با نام و رنگ دلخواه بسازید</string>
+    <string name="search_clones_hint">جستجو در کلون‌ها…</string>
+    <string name="search_apps_hint">جستجوی برنامه یا آدرس وب…</string>
+    <string name="filter_all">همه</string>
+    <string name="filter_native">برنامه‌های گوشی</string>
+    <string name="filter_web">وب‌اپ ایزوله</string>
+    <string name="empty_clones_title">هنوز کلونی نساخته‌اید</string>
+    <string name="empty_clones_desc">به تب «ساخت کلون» بروید، یک برنامه یا وب‌سایت انتخاب کنید و تا ۲۰ نسخه با رنگ و اسم اختصاصی بسازید.</string>
+    <string name="action_create_first">شروع ساخت کلون</string>
+    <string name="action_pin_home">سنجاق به صفحه اصلی</string>
+    <string name="action_open">باز کردن</string>
+    <string name="action_edit">ویرایش</string>
+    <string name="action_delete">حذف</string>
+    <string name="clone_count_label">تعداد نسخه‌های کلون</string>
+    <string name="icon_style_label">سبک رنگ‌آمیزی آیکون</string>
+    <string name="auto_palette_button">تنوع رنگ خودکار</string>
+    <string name="create_all_button">ساخت %d کلون</string>
+    <string name="pinned_success">درخواست سنجاق «%s» به صفحه اصلی ارسال شد</string>
+    <string name="pin_not_supported">لانچر گوشی از سنجاق خودکار میانبر پشتیبانی نمی‌کند</string>
+    <string name="app_not_found">برنامه مقصد روی گوشی پیدا نشد</string>
+    <string name="web_isolated_badge">فضای ایزوله</string>
+    <string name="native_shortcut_badge">میانبر اختصاصی</string>
+</resources>

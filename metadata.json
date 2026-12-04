@@ -1,0 +1,6 @@
+{
+  "name": "کلون‌ساز",
+  "description": "ساخت و مدیریت کلون‌های متعدد از برنامه‌ها و وب‌اپ‌ها با نام و رنگ آیکون اختصاصی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
