@@ -77,23 +77,35 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          set -o pipefail
           ./gradlew :app:assembleDebug \
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             --max-workers=2 \
             --no-daemon \
             --no-configuration-cache \
             --console=plain \
-            --stacktrace
+            --stacktrace 2>&1 | tee /tmp/gradle-build.log
 
       - name: Run unit tests
         run: |
+          set -o pipefail
           ./gradlew :app:testDebugUnitTest \
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             --max-workers=2 \
             --no-daemon \
             --no-configuration-cache \
             --console=plain \
-            --stacktrace
+            --stacktrace 2>&1 | tee -a /tmp/gradle-build.log
+
+      - name: Print build failure details to Summary
+        if: failure()
+        run: |
+          {
+            echo "## Build Error Log (last 80 lines)"
+            echo '```text'
+            tail -n 80 /tmp/gradle-build.log 2>/dev/null || echo "No Gradle log captured."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v6
@@ -101,6 +113,14 @@ jobs:
           name: CloneSaz-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Print APK summary
+        if: success()
+        run: |
+          {
+            echo "## APK Built Successfully"
+            ls -lh app/build/outputs/apk/debug/*.apk
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check release signing secrets
         id: signing
