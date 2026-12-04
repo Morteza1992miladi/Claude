@@ -33,30 +33,67 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-36.1
+            platforms;android-36
+            build-tools;36.0.0
 
-      - name: Install Android SDK 36.1 & accept licenses
+      - name: Verify Android SDK & licenses
         run: |
-          SDK_BIN="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDK_BIN" --licenses > /dev/null 2>&1 || true
-          "$SDK_BIN" "platforms;android-36.1" "build-tools;36.0.0" || true
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          else
+            SDK_MGR=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+            if [ -n "$SDK_MGR" ]; then
+              yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
+            fi
+          fi
+          if [ -d "$SDK_DIR/platforms/android-36.1" ] && [ ! -e "$SDK_DIR/platforms/android-36" ]; then
+            ln -s android-36.1 "$SDK_DIR/platforms/android-36"
+          fi
+          ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
       - name: Prepare debug keystore
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -s debug.keystore ]; then
+            if [ -s debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
+          ls -lh debug.keystore
 
       - name: Make gradlew executable
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            --max-workers=2 \
+            --no-daemon \
+            --no-configuration-cache \
+            --console=plain \
+            --stacktrace
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            --max-workers=2 \
+            --no-daemon \
+            --no-configuration-cache \
+            --console=plain \
+            --stacktrace
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v6
@@ -86,7 +123,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            --max-workers=2 \
+            --no-daemon \
+            --no-configuration-cache \
+            --console=plain \
+            --stacktrace
 
       - name: Upload Release APK artifact
         if: steps.signing.outputs.enabled == 'true'
