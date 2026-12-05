@@ -10,6 +10,7 @@ import com.example.data.CloneRepository
 import com.example.data.CloneType
 import com.example.data.IconStyle
 import com.example.system.CloneIconRenderer
+import com.example.ui.normalizeSearchText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After

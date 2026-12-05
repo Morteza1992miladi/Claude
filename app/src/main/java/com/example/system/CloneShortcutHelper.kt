@@ -2,6 +2,7 @@ package com.example.system
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -13,6 +14,16 @@ object CloneShortcutHelper {
     const val ACTION_LAUNCH_CLONE = "com.example.action.LAUNCH_CLONE"
     const val EXTRA_CLONE_ID = "extra_clone_id"
     const val EXTRA_CLONE_UUID = "extra_clone_uuid"
+
+    fun buildWebCloneIntent(context: Context, cloneId: Long, cloneUuid: String): Intent {
+        return Intent(context, com.example.CloneWebActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("clonesaz://web/$cloneUuid")
+            putExtra(EXTRA_CLONE_ID, cloneId)
+            putExtra(EXTRA_CLONE_UUID, cloneUuid)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        }
+    }
 
     fun isPinSupported(context: Context): Boolean =
         ShortcutManagerCompat.isRequestPinShortcutSupported(context)

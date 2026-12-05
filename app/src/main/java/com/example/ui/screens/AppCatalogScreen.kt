@@ -64,6 +64,7 @@ import com.example.data.WebAppPreset
 import com.example.system.InstalledAppInfo
 import com.example.ui.CatalogMode
 import com.example.ui.components.InstalledAppIcon
+import com.example.ui.normalizeSearchText
 import com.example.ui.theme.SpaceGroteskFontFamily
 
 @Composable
@@ -206,15 +207,36 @@ fun AppCatalogScreen(
                 CustomWebUrlCard(onClick = { showCustomUrlDialog = true })
             }
 
-            val q = searchQuery.trim().lowercase()
-            val presets = WebAppCatalog.presets.filter {
-                q.isEmpty() || it.nameFa.lowercase().contains(q) || it.url.lowercase().contains(q)
+            val q = normalizeSearchText(searchQuery)
+            val qCompact = q.replace(" ", "")
+            val presets = WebAppCatalog.presets.filter { preset ->
+                val nameNorm = normalizeSearchText(preset.nameFa)
+                q.isEmpty() ||
+                    nameNorm.contains(q) ||
+                    nameNorm.replace(" ", "").contains(qCompact) ||
+                    preset.url.lowercase().contains(q) ||
+                    preset.key.lowercase().contains(q)
             }
-            items(presets, key = { it.key }) { preset ->
-                WebPresetRowCard(
-                    preset = preset,
-                    onCloneClick = { onSelectWebPreset(preset) }
-                )
+            if (presets.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Text(
+                            text = "وب‌اپی با این نام یافت نشد؛ می‌توانید از کارت بالا آدرس دلخواه اضافه کنید.",
+                            modifier = Modifier.padding(20.dp),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            } else {
+                items(presets, key = { it.key }) { preset ->
+                    WebPresetRowCard(
+                        preset = preset,
+                        onCloneClick = { onSelectWebPreset(preset) }
+                    )
+                }
             }
         }
 
@@ -254,9 +276,9 @@ private fun ModeExplanationBanner(mode: CatalogMode) {
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = if (mode == CatalogMode.INSTALLED_APPS) {
-                    "برای هر برنامه نصب‌شده روی گوشی می‌توانید تا ۲۰ میانبر کلون با آیکون، رنگ و نام دلخواه بسازید و به صفحه اصلی سنجاق کنید."
+                    "این بخش میانبرهای رنگی با نام دلخواه روی صفحه اصلی می‌سازد که همان برنامه نصب‌شده گوشی را باز می‌کنند (برای داشتن اکانت‌های جداگانه، از تب «وب‌اپ ایزوله» استفاده کنید)."
                 } else {
-                    "هر کلون وب‌اپ در یک پروفایل کاملاً ایزوله (کوکی و نشست جداگانه) باز می‌شود؛ عالی برای داشتن ۱۰ تا ۲۰ اکانت همزمان."
+                    "هر کلون وب‌اپ در یک پروفایل و پنجره کاملاً مجزا (کوکی و نشست جداگانه) باز می‌شود؛ می‌توانید از واتساپ وب، تلگرام، اینستاگرام و هر سایت دیگر ۱۰ تا ۲۰ اکانت همزمان بسازید."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer

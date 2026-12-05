@@ -1,6 +1,8 @@
 package com.example
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.webkit.WebChromeClient
@@ -31,8 +33,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,6 +75,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.data.CloneDatabase
 import com.example.data.CloneEntity
+import com.example.system.CloneIconRenderer
 import com.example.system.CloneShortcutHelper
 import com.example.ui.theme.CloneSazTheme
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +122,8 @@ private fun CloneWebContainer(
     var pageProgress by remember { mutableIntStateOf(0) }
     var currentUrl by remember { mutableStateOf("") }
     var isMultiProfileActive by remember { mutableStateOf(false) }
+    var desktopMode by remember { mutableStateOf(false) }
+    var defaultMobileUserAgent by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(cloneId, cloneUuid) {
         val loaded = withContext(Dispatchers.IO) {
@@ -129,7 +136,24 @@ private fun CloneWebContainer(
         }
         clone = loaded
         currentUrl = loaded?.targetUrl.orEmpty()
+        desktopMode = loaded?.presetKey == "whatsapp" ||
+            loaded?.targetUrl?.contains("web.whatsapp.com", ignoreCase = true) == true
         isLoadingClone = false
+        if (loaded != null) {
+            val taskBitmap = withContext(Dispatchers.Default) {
+                CloneIconRenderer.renderForClone(context, loaded, sizePx = 192)
+            }
+            val activity = context as? Activity
+            if (activity != null) {
+                @Suppress("DEPRECATION")
+                val desc = ActivityManager.TaskDescription(
+                    loaded.customName,
+                    taskBitmap,
+                    loaded.iconColorArgb
+                )
+                activity.setTaskDescription(desc)
+            }
+        }
     }
 
     BackHandler {
@@ -228,6 +252,26 @@ private fun CloneWebContainer(
                                         contentDescription = "بازگشت"
                                     )
                                 }
+                            }
+                            IconButton(
+                                onClick = {
+                                    desktopMode = !desktopMode
+                                    val wv = webViewRef
+                                    if (wv != null) {
+                                        wv.settings.userAgentString = if (desktopMode) {
+                                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                                        } else {
+                                            defaultMobileUserAgent
+                                        }
+                                        wv.reload()
+                                    }
+                                },
+                                modifier = Modifier.testTag("web_desktop_toggle_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (desktopMode) Icons.Filled.PhoneAndroid else Icons.Filled.Computer,
+                                    contentDescription = if (desktopMode) "حالت موبایل" else "حالت دسکتاپ"
+                                )
                             }
                             IconButton(
                                 onClick = { webViewRef?.reload() },
@@ -349,13 +393,17 @@ private fun CloneWebContainer(
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
-                                databaseEnabled = true
                                 setSupportZoom(true)
                                 builtInZoomControls = true
                                 displayZoomControls = false
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
+                                defaultMobileUserAgent = userAgentString
+                                if (desktopMode) {
+                                    userAgentString =
+                                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                                }
                             }
 
                             webViewClient = object : WebViewClient() {

@@ -45,6 +45,8 @@
         <activity
             android:name=".CloneWebActivity"
             android:exported="false"
+            android:documentLaunchMode="intoExisting"
+            android:maxRecents="25"
             android:theme="@style/Theme.MyApplication" />
     </application>
 

@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.CloneWebActivity
 import com.example.R
 import com.example.data.CloneDatabase
 import com.example.data.CloneEntity
@@ -12,6 +11,7 @@ import com.example.data.ClonePalette
 import com.example.data.CloneRepository
 import com.example.data.CloneType
 import com.example.data.IconStyle
+import com.example.data.WebAppCatalog
 import com.example.data.WebAppPreset
 import com.example.system.CloneShortcutHelper
 import com.example.system.InstalledAppInfo
@@ -35,8 +35,19 @@ enum class CloneFilter(val labelFa: String) {
 }
 
 enum class CatalogMode(val labelFa: String) {
-    INSTALLED_APPS("برنامه‌های نصب‌شده"),
-    WEB_APPS("وب‌اپ ایزوله (چند اکانت)")
+    WEB_APPS("وب‌اپ ایزوله (اکانت مجزا)"),
+    INSTALLED_APPS("میانبر برنامه‌های گوشی")
+}
+
+fun normalizeSearchText(input: String): String {
+    return input.trim()
+        .lowercase()
+        .replace('\u064A', '\u06CC') // Arabic Yeh -> Persian Yeh
+        .replace('\u0649', '\u06CC') // Alef Maksura -> Persian Yeh
+        .replace('\u0643', '\u06A9') // Arabic Kaf -> Persian Kaf
+        .replace("\u200C", "")       // Remove ZWNJ
+        .replace("\u0640", "")       // Remove Tatweel
+        .replace(Regex("\\s+"), " ")
 }
 
 data class CloneDraftItem(
@@ -84,7 +95,7 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
     private val _vaultSearchQuery = MutableStateFlow("")
     val vaultSearchQuery: StateFlow<String> = _vaultSearchQuery.asStateFlow()
 
-    private val _catalogMode = MutableStateFlow(CatalogMode.INSTALLED_APPS)
+    private val _catalogMode = MutableStateFlow(CatalogMode.WEB_APPS)
     val catalogMode: StateFlow<CatalogMode> = _catalogMode.asStateFlow()
 
     private val _catalogSearchQuery = MutableStateFlow("")
@@ -110,17 +121,23 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
         _vaultFilter,
         _vaultSearchQuery
     ) { clones, filter, query ->
-        val q = query.trim().lowercase()
+        val q = normalizeSearchText(query)
+        val qCompact = q.replace(" ", "")
         clones.filter { clone ->
             val matchesFilter = when (filter) {
                 CloneFilter.ALL -> true
                 CloneFilter.NATIVE -> clone.resolvedType() == CloneType.NATIVE_APP
                 CloneFilter.WEB -> clone.resolvedType() == CloneType.WEB_ISOLATED
             }
+            val customNorm = normalizeSearchText(clone.customName)
+            val targetNorm = normalizeSearchText(clone.targetAppName)
+            val pkgNorm = clone.targetPackage.lowercase()
             val matchesQuery = q.isEmpty() ||
-                clone.customName.lowercase().contains(q) ||
-                clone.targetAppName.lowercase().contains(q) ||
-                clone.targetPackage.lowercase().contains(q)
+                customNorm.contains(q) ||
+                customNorm.replace(" ", "").contains(qCompact) ||
+                targetNorm.contains(q) ||
+                targetNorm.replace(" ", "").contains(qCompact) ||
+                pkgNorm.contains(q)
             matchesFilter && matchesQuery
         }
     }.stateIn(
@@ -133,16 +150,45 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
         _installedApps,
         _catalogSearchQuery
     ) { apps, query ->
-        val q = query.trim().lowercase()
+        val q = normalizeSearchText(query)
+        val qCompact = q.replace(" ", "")
         if (q.isEmpty()) apps
-        else apps.filter {
-            it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        else apps.filter { app ->
+            val nameNorm = normalizeSearchText(app.appName)
+            val pkgNorm = app.packageName.lowercase()
+            nameNorm.contains(q) ||
+                nameNorm.replace(" ", "").contains(qCompact) ||
+                pkgNorm.contains(q)
         }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    fun findMatchingWebPreset(app: InstalledAppInfo): WebAppPreset? {
+        val pkg = app.packageName.lowercase()
+        val name = normalizeSearchText(app.appName)
+        return when {
+            pkg.contains("whatsapp") || name.contains("whatsapp") || name.contains("واتساپ") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "whatsapp" }
+            pkg.contains("telegram") || pkg.contains("nekogram") || name.contains("telegram") || name.contains("تلگرام") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "telegram" }
+            pkg.contains("instagram") || name.contains("instagram") || name.contains("اینستاگرام") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "instagram" }
+            pkg.contains("twitter") || name.contains("twitter") || name == "x" ->
+                WebAppCatalog.presets.firstOrNull { it.key == "x" }
+            pkg.contains("youtube") || name.contains("youtube") || name.contains("یوتیوب") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "youtube" }
+            pkg == "com.google.android.gm" || name.contains("gmail") || name.contains("جیمیل") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "gmail" }
+            pkg.contains("github") || name.contains("github") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "github" }
+            pkg.contains("reddit") || name.contains("reddit") ->
+                WebAppCatalog.presets.firstOrNull { it.key == "reddit" }
+            else -> null
+        }
+    }
 
     init {
         refreshInstalledApps()
@@ -429,11 +475,7 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
             repository.recordLaunch(clone.id)
             when (clone.resolvedType()) {
                 CloneType.WEB_ISOLATED -> {
-                    val intent = Intent(ctx, CloneWebActivity::class.java).apply {
-                        putExtra(CloneShortcutHelper.EXTRA_CLONE_ID, clone.id)
-                        putExtra(CloneShortcutHelper.EXTRA_CLONE_UUID, clone.cloneUuid)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
+                    val intent = CloneShortcutHelper.buildWebCloneIntent(ctx, clone.id, clone.cloneUuid)
                     ctx.startActivity(intent)
                 }
 

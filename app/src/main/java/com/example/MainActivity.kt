@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.CloneEntity
+import com.example.data.WebAppPreset
+import com.example.system.InstalledAppInfo
 import com.example.ui.CloneViewModel
 import com.example.ui.UiEvent
 import com.example.ui.screens.AppCatalogScreen
@@ -57,6 +59,7 @@ import com.example.ui.screens.BatchCloneStudioScreen
 import com.example.ui.screens.CreatedClonesPinSheet
 import com.example.ui.screens.EditCloneBottomSheet
 import com.example.ui.screens.MyClonesScreen
+import com.example.ui.screens.NativeAppCloneNoticeDialog
 import com.example.ui.theme.CloneSazTheme
 
 private enum class MainTab(val routeTag: String) {
@@ -88,7 +91,7 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
 
     val catalogMode by viewModel.catalogMode.collectAsStateWithLifecycle()
     val catalogSearch by viewModel.catalogSearchQuery.collectAsStateWithLifecycle()
-    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+    val filteredInstalledApps by viewModel.filteredInstalledApps.collectAsStateWithLifecycle()
     val isScanningApps by viewModel.isScanningApps.collectAsStateWithLifecycle()
 
     val batchStudioState by viewModel.batchStudio.collectAsStateWithLifecycle()
@@ -96,6 +99,7 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.MY_CLONES) }
     var newlyCreatedForPinning by remember { mutableStateOf<List<CloneEntity>?>(null) }
+    var pendingInstalledAppChoice by remember { mutableStateOf<Pair<InstalledAppInfo, WebAppPreset?>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -253,12 +257,15 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
                     MainTab.CREATE_CLONE -> AppCatalogScreen(
                         mode = catalogMode,
                         searchQuery = catalogSearch,
-                        installedApps = installedApps,
+                        installedApps = filteredInstalledApps,
                         isScanningApps = isScanningApps,
                         onModeChange = viewModel::setCatalogMode,
                         onSearchChange = viewModel::setCatalogSearchQuery,
                         onRefreshApps = viewModel::refreshInstalledApps,
-                        onSelectInstalledApp = { app -> viewModel.openBatchStudioForApp(app, initialCount = 10) },
+                        onSelectInstalledApp = { app ->
+                            val webPreset = viewModel.findMatchingWebPreset(app)
+                            pendingInstalledAppChoice = app to webPreset
+                        },
                         onSelectWebPreset = { preset -> viewModel.openBatchStudioForWebPreset(preset, initialCount = 10) },
                         onCreateCustomWebUrl = { name, url ->
                             viewModel.openBatchStudioForCustomUrl(name, url, initialCount = 10)
@@ -290,6 +297,26 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
             createdClones = createdList,
             onPinClone = viewModel::pinCloneToHomeScreen,
             onDismiss = { newlyCreatedForPinning = null }
+        )
+    }
+
+    val pendingChoice = pendingInstalledAppChoice
+    if (pendingChoice != null) {
+        val (app, matchedWeb) = pendingChoice
+        NativeAppCloneNoticeDialog(
+            appName = app.appName,
+            matchedWebPreset = matchedWeb,
+            onUseIsolatedWeb = if (matchedWeb != null) {
+                {
+                    pendingInstalledAppChoice = null
+                    viewModel.openBatchStudioForWebPreset(matchedWeb, initialCount = 10)
+                }
+            } else null,
+            onContinueShortcutOnly = {
+                pendingInstalledAppChoice = null
+                viewModel.openBatchStudioForApp(app, initialCount = 10)
+            },
+            onDismiss = { pendingInstalledAppChoice = null }
         )
     }
 }

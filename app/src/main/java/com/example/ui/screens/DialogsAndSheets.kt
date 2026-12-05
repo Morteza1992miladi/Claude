@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CloneEntity
 import com.example.data.IconStyle
+import com.example.data.WebAppPreset
 import com.example.ui.components.CloneIconBitmapPreview
 import com.example.ui.components.ColorPalettePicker
 import com.example.ui.components.DraftCloneIconPreview
@@ -324,6 +325,67 @@ fun CustomUrlDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("انصراف")
+            }
+        }
+    )
+}
+
+@Composable
+fun NativeAppCloneNoticeDialog(
+    appName: String,
+    matchedWebPreset: WebAppPreset?,
+    onUseIsolatedWeb: (() -> Unit)?,
+    onContinueShortcutOnly: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("انتخاب نوع ساخت برای «$appName»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "در اندروید استاندارد، برنامه‌های نصب‌شده گوشی دیتای مشترک دارند؛ یعنی میانبرهای این برنامه در نهایت همان اپ اصلی گوشی را باز می‌کنند.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (matchedWebPreset != null) {
+                    Text(
+                        text = "برای داشتن ۱۰ تا ۲۰ اکانت کاملاً جداگانه از «${matchedWebPreset.nameFa}»، پیشنهاد می‌کنیم نسخه وب ایزوله را بسازید که هر کدام نشست و کوکی مستقل دارند.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (matchedWebPreset != null && onUseIsolatedWeb != null) {
+                Button(
+                    onClick = onUseIsolatedWeb,
+                    modifier = Modifier.testTag("choice_use_isolated_web")
+                ) {
+                    Text("ساخت اکانت‌های جداگانه (${matchedWebPreset.nameFa})")
+                }
+            } else {
+                Button(
+                    onClick = onContinueShortcutOnly,
+                    modifier = Modifier.testTag("choice_continue_shortcut")
+                ) {
+                    Text("ساخت میانبر رنگی")
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onDismiss) {
+                    Text("انصراف")
+                }
+                if (matchedWebPreset != null) {
+                    TextButton(
+                        onClick = onContinueShortcutOnly,
+                        modifier = Modifier.testTag("choice_continue_shortcut")
+                    ) {
+                        Text("فقط میانبر رنگی")
+                    }
+                }
             }
         }
     )

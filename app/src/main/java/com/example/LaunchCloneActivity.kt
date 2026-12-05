@@ -45,11 +45,11 @@ class LaunchCloneActivity : Activity() {
 
                 when (clone.resolvedType()) {
                     CloneType.WEB_ISOLATED -> {
-                        val webIntent = Intent(this@LaunchCloneActivity, CloneWebActivity::class.java).apply {
-                            putExtra(CloneShortcutHelper.EXTRA_CLONE_ID, clone.id)
-                            putExtra(CloneShortcutHelper.EXTRA_CLONE_UUID, clone.cloneUuid)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
+                        val webIntent = CloneShortcutHelper.buildWebCloneIntent(
+                            this@LaunchCloneActivity,
+                            clone.id,
+                            clone.cloneUuid
+                        )
                         startActivity(webIntent)
                     }
 
