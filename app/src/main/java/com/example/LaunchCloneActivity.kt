@@ -17,7 +17,9 @@ class LaunchCloneActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val cloneId = intent.getLongExtra(CloneShortcutHelper.EXTRA_CLONE_ID, -1L)
-        val cloneUuid = intent.getStringExtra(CloneShortcutHelper.EXTRA_CLONE_UUID)
+        val extraUuid = intent.getStringExtra(CloneShortcutHelper.EXTRA_CLONE_UUID)
+        val cloneUuid = extraUuid?.takeIf { it.isNotBlank() }
+            ?: intent.data?.takeIf { it.scheme == "clonesaz" }?.lastPathSegment
 
         CoroutineScope(Dispatchers.IO).launch {
             val dao = CloneDatabase.getInstance(applicationContext).cloneDao()

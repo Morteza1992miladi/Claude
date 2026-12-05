@@ -276,10 +276,11 @@ fun CreatedClonesPinSheet(
 
 @Composable
 fun CustomUrlDialog(
+    initialName: String = "",
     onDismiss: () -> Unit,
     onConfirm: (name: String, url: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember(initialName) { mutableStateOf(initialName) }
     var url by remember { mutableStateOf("https://") }
 
     AlertDialog(
@@ -335,21 +336,35 @@ fun NativeAppCloneNoticeDialog(
     appName: String,
     matchedWebPreset: WebAppPreset?,
     onUseIsolatedWeb: (() -> Unit)?,
+    onUseCustomWebUrl: () -> Unit,
     onContinueShortcutOnly: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("انتخاب نوع ساخت برای «$appName»") },
+        title = { Text("نحوه ساخت برای «$appName»") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "در اندروید استاندارد، برنامه‌های نصب‌شده گوشی دیتای مشترک دارند؛ یعنی میانبرهای این برنامه در نهایت همان اپ اصلی گوشی را باز می‌کنند.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "برنامه‌های نصب‌شده گوشی فضای مجزا ندارند؛ یعنی اگر میانبر برنامه گوشی بسازید، همیشه همان اپ اصلی و اکانت فعلی گوشی باز می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
                 if (matchedWebPreset != null) {
                     Text(
-                        text = "برای داشتن ۱۰ تا ۲۰ اکانت کاملاً جداگانه از «${matchedWebPreset.nameFa}»، پیشنهاد می‌کنیم نسخه وب ایزوله را بسازید که هر کدام نشست و کوکی مستقل دارند.",
+                        text = "برای اینکه ۱۰ اکانت کاملاً جداگانه (مثل ورود مستقل به هر حساب) داشته باشید، از نسخه «${matchedWebPreset.nameFa}» استفاده کنید که در پروفایل وب مجزا اجرا می‌شود.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Text(
+                        text = "اگر «$appName» نسخه وب یا سایت دارد، با وارد کردن آدرس سایت می‌توانید تا ۲۰ نسخه کاملاً مجزا با نشست مستقل بسازید.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -362,14 +377,14 @@ fun NativeAppCloneNoticeDialog(
                     onClick = onUseIsolatedWeb,
                     modifier = Modifier.testTag("choice_use_isolated_web")
                 ) {
-                    Text("ساخت اکانت‌های جداگانه (${matchedWebPreset.nameFa})")
+                    Text("ساخت ۱۰ کلون مجزا (${matchedWebPreset.nameFa})")
                 }
             } else {
                 Button(
-                    onClick = onContinueShortcutOnly,
-                    modifier = Modifier.testTag("choice_continue_shortcut")
+                    onClick = onUseCustomWebUrl,
+                    modifier = Modifier.testTag("choice_use_custom_web")
                 ) {
-                    Text("ساخت میانبر رنگی")
+                    Text("کلون مجزا با آدرس سایت")
                 }
             }
         },
@@ -378,13 +393,11 @@ fun NativeAppCloneNoticeDialog(
                 TextButton(onClick = onDismiss) {
                     Text("انصراف")
                 }
-                if (matchedWebPreset != null) {
-                    TextButton(
-                        onClick = onContinueShortcutOnly,
-                        modifier = Modifier.testTag("choice_continue_shortcut")
-                    ) {
-                        Text("فقط میانبر رنگی")
-                    }
+                TextButton(
+                    onClick = onContinueShortcutOnly,
+                    modifier = Modifier.testTag("choice_continue_shortcut")
+                ) {
+                    Text("فقط میانبر اپ اصلی")
                 }
             }
         }

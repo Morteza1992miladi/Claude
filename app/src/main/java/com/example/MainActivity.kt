@@ -57,6 +57,7 @@ import com.example.ui.UiEvent
 import com.example.ui.screens.AppCatalogScreen
 import com.example.ui.screens.BatchCloneStudioScreen
 import com.example.ui.screens.CreatedClonesPinSheet
+import com.example.ui.screens.CustomUrlDialog
 import com.example.ui.screens.EditCloneBottomSheet
 import com.example.ui.screens.MyClonesScreen
 import com.example.ui.screens.NativeAppCloneNoticeDialog
@@ -100,6 +101,7 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
     var currentTab by rememberSaveable { mutableStateOf(MainTab.MY_CLONES) }
     var newlyCreatedForPinning by remember { mutableStateOf<List<CloneEntity>?>(null) }
     var pendingInstalledAppChoice by remember { mutableStateOf<Pair<InstalledAppInfo, WebAppPreset?>?>(null) }
+    var customUrlInitialName by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -312,11 +314,27 @@ fun CloneSazRoot(viewModel: CloneViewModel = viewModel()) {
                     viewModel.openBatchStudioForWebPreset(matchedWeb, initialCount = 10)
                 }
             } else null,
+            onUseCustomWebUrl = {
+                pendingInstalledAppChoice = null
+                customUrlInitialName = app.appName
+            },
             onContinueShortcutOnly = {
                 pendingInstalledAppChoice = null
-                viewModel.openBatchStudioForApp(app, initialCount = 10)
+                viewModel.openBatchStudioForApp(app, initialCount = 1)
             },
             onDismiss = { pendingInstalledAppChoice = null }
+        )
+    }
+
+    val initialCustomName = customUrlInitialName
+    if (initialCustomName != null) {
+        CustomUrlDialog(
+            initialName = initialCustomName,
+            onDismiss = { customUrlInitialName = null },
+            onConfirm = { name, url ->
+                customUrlInitialName = null
+                viewModel.openBatchStudioForCustomUrl(name, url, initialCount = 10)
+            }
         )
     }
 }

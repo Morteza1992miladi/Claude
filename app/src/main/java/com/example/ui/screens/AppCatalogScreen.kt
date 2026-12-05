@@ -211,9 +211,14 @@ fun AppCatalogScreen(
             val qCompact = q.replace(" ", "")
             val presets = WebAppCatalog.presets.filter { preset ->
                 val nameNorm = normalizeSearchText(preset.nameFa)
+                val aliasMatch = preset.aliases.any { alias ->
+                    val aliasNorm = normalizeSearchText(alias)
+                    aliasNorm.contains(q) || aliasNorm.replace(" ", "").contains(qCompact)
+                }
                 q.isEmpty() ||
                     nameNorm.contains(q) ||
                     nameNorm.replace(" ", "").contains(qCompact) ||
+                    aliasMatch ||
                     preset.url.lowercase().contains(q) ||
                     preset.key.lowercase().contains(q)
             }
@@ -292,6 +297,9 @@ private fun InstalledAppRowCard(
     app: InstalledAppInfo,
     onCloneClick: () -> Unit
 ) {
+    val matchedPreset = remember(app.packageName, app.appName) {
+        WebAppCatalog.matchForApp(app.packageName, normalizeSearchText(app.appName))
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -317,9 +325,24 @@ private fun InstalledAppRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
+                    text = if (matchedPreset != null) {
+                        "دارای نسخه وب ایزوله (${matchedPreset.nameFa})"
+                    } else {
+                        "فقط میانبر رنگی (بدون اکانت مجزا)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (matchedPreset != null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
                     text = app.packageName,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = SpaceGroteskFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -332,7 +355,7 @@ private fun InstalledAppRowCard(
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("کلون")
+                Text(if (matchedPreset != null) "کلون مجزا" else "میانبر")
             }
         }
     }

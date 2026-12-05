@@ -3,11 +3,14 @@ package com.example
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -83,14 +88,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class CloneWebActivity : ComponentActivity() {
+    private val launchTargetState = mutableStateOf<Pair<Long, String?>>(-1L to null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val cloneId = intent.getLongExtra(CloneShortcutHelper.EXTRA_CLONE_ID, -1L)
-        val cloneUuid = intent.getStringExtra(CloneShortcutHelper.EXTRA_CLONE_UUID)
+        launchTargetState.value = extractTarget(intent)
 
         setContent {
+            val (cloneId, cloneUuid) = launchTargetState.value
             CloneSazTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     CloneWebContainer(
@@ -101,6 +107,20 @@ class CloneWebActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchTargetState.value = extractTarget(intent)
+    }
+
+    private fun extractTarget(intent: Intent?): Pair<Long, String?> {
+        val cloneId = intent?.getLongExtra(CloneShortcutHelper.EXTRA_CLONE_ID, -1L) ?: -1L
+        val extraUuid = intent?.getStringExtra(CloneShortcutHelper.EXTRA_CLONE_UUID)
+        val uriUuid = intent?.data?.takeIf { it.scheme == "clonesaz" }?.lastPathSegment
+        val resolvedUuid = extraUuid?.takeIf { it.isNotBlank() } ?: uriUuid
+        return cloneId to resolvedUuid
     }
 }
 
@@ -118,14 +138,17 @@ private fun CloneWebContainer(
     var clone by remember { mutableStateOf<CloneEntity?>(null) }
     var isLoadingClone by remember { mutableStateOf(true) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var activeProfile by remember { mutableStateOf<Profile?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var pageProgress by remember { mutableIntStateOf(0) }
     var currentUrl by remember { mutableStateOf("") }
     var isMultiProfileActive by remember { mutableStateOf(false) }
+    var multiProfileChecked by remember { mutableStateOf(false) }
     var desktopMode by remember { mutableStateOf(false) }
     var defaultMobileUserAgent by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(cloneId, cloneUuid) {
+        isLoadingClone = true
         val loaded = withContext(Dispatchers.IO) {
             val dao = CloneDatabase.getInstance(context.applicationContext).cloneDao()
             when {
@@ -217,13 +240,17 @@ private fun CloneWebContainer(
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = Icons.Filled.Lock,
+                                                imageVector = if (isMultiProfileActive || !multiProfileChecked) {
+                                                    Icons.Filled.Lock
+                                                } else {
+                                                    Icons.Filled.Warning
+                                                },
                                                 contentDescription = null,
                                                 modifier = Modifier.size(11.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = if (isMultiProfileActive) "ایزوله" else "وب",
+                                                text = if (isMultiProfileActive) "ایزوله" else "وب مشترک",
                                                 style = MaterialTheme.typography.labelSmall
                                             )
                                         }
@@ -302,17 +329,28 @@ private fun CloneWebContainer(
                                 }
                                 IconButton(
                                     onClick = {
-                                        webViewRef?.clearCache(true)
-                                        webViewRef?.clearHistory()
-                                        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                                        val profile = activeProfile
+                                        if (profile != null) {
                                             try {
-                                                ProfileStore.getInstance().deleteProfile(activeClone.cloneUuid)
+                                                profile.cookieManager.removeAllCookies(null)
+                                                profile.cookieManager.flush()
+                                                profile.webStorage.deleteAllData()
+                                            } catch (_: Exception) {
+                                            }
+                                        } else {
+                                            try {
+                                                CookieManager.getInstance().removeAllCookies(null)
+                                                CookieManager.getInstance().flush()
+                                                WebStorage.getInstance().deleteAllData()
                                             } catch (_: Exception) {
                                             }
                                         }
+                                        webViewRef?.clearCache(true)
+                                        webViewRef?.clearHistory()
+                                        webViewRef?.clearFormData()
                                         webViewRef?.loadUrl(activeClone.targetUrl ?: "https://example.com")
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("داده‌های نشست این کلون پاک شد")
+                                            snackbarHostState.showSnackbar("داده‌های نشست این کلون پاک شد؛ می‌توانید با اکانت جدید وارد شوید")
                                         }
                                     },
                                     modifier = Modifier.testTag("web_clear_profile_button")
@@ -340,102 +378,158 @@ private fun CloneWebContainer(
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (isLoadingClone) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else if (activeClone == null || activeClone.targetUrl.isNullOrBlank()) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            if (multiProfileChecked && !isMultiProfileActive) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.errorContainer),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Filled.Warning,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "نسخه Android System WebView این گوشی از پروفایل چندگانه پشتیبانی نمی‌کند؛ برای جداسازی اکانت‌ها، WebView گوشی را از گوگل‌پلی آپدیت کنید.",
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "آدرس وب‌اپ معتبر نیست",
-                        style = MaterialTheme.typography.titleMedium
-                    )
                 }
-            } else {
-                val targetUrl = activeClone.targetUrl
-                val profileName = activeClone.cloneUuid
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                                try {
-                                    val profile = ProfileStore.getInstance().getOrCreateProfile(profileName)
-                                    WebViewCompat.setProfile(this, profile.name)
-                                    isMultiProfileActive = true
-                                } catch (_: Exception) {
-                                    isMultiProfileActive = false
-                                }
-                            }
+            }
 
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                setSupportZoom(true)
-                                builtInZoomControls = true
-                                displayZoomControls = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                useWideViewPort = true
-                                loadWithOverviewMode = true
-                                defaultMobileUserAgent = userAgentString
-                                if (desktopMode) {
-                                    userAgentString =
-                                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                                }
-                            }
-
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean = false
-
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    super.onPageStarted(view, url, favicon)
-                                    currentUrl = url.orEmpty()
-                                    canGoBack = view?.canGoBack() == true
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    currentUrl = url.orEmpty()
-                                    canGoBack = view?.canGoBack() == true
-                                }
-                            }
-
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    pageProgress = newProgress
-                                }
-                            }
-
-                            loadUrl(targetUrl)
-                            webViewRef = this
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (isLoadingClone) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                } else if (activeClone == null || activeClone.targetUrl.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "آدرس وب‌اپ معتبر نیست",
+                            style = MaterialTheme.typography.titleMedium
+                        )
                     }
-                )
+                } else {
+                    val targetUrl = activeClone.targetUrl
+                    val profileName = activeClone.cloneUuid
+                    androidx.compose.runtime.key(profileName) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                                        try {
+                                            val profile = ProfileStore.getInstance().getOrCreateProfile(profileName)
+                                            WebViewCompat.setProfile(this, profile.name)
+                                            profile.cookieManager.setAcceptCookie(true)
+                                            profile.cookieManager.setAcceptThirdPartyCookies(this, true)
+                                            activeProfile = profile
+                                            isMultiProfileActive = true
+                                        } catch (_: Exception) {
+                                            activeProfile = null
+                                            isMultiProfileActive = false
+                                        }
+                                    } else {
+                                        activeProfile = null
+                                        isMultiProfileActive = false
+                                    }
+                                    multiProfileChecked = true
+
+                                    settings.apply {
+                                        javaScriptEnabled = true
+                                        domStorageEnabled = true
+                                        javaScriptCanOpenWindowsAutomatically = true
+                                        mediaPlaybackRequiresUserGesture = false
+                                        setSupportZoom(true)
+                                        builtInZoomControls = true
+                                        displayZoomControls = false
+                                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                        useWideViewPort = true
+                                        loadWithOverviewMode = true
+                                        defaultMobileUserAgent = userAgentString
+                                        if (desktopMode) {
+                                            userAgentString =
+                                                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                                        }
+                                    }
+
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: WebResourceRequest?
+                                        ): Boolean {
+                                            val uri = request?.url ?: return false
+                                            val scheme = uri.scheme?.lowercase().orEmpty()
+                                            if (scheme == "http" || scheme == "https") {
+                                                return false
+                                            }
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    "باز کردن برنامه اصلی گوشی مسدود شد تا نشست این کلون مجزا بماند"
+                                                )
+                                            }
+                                            return true
+                                        }
+
+                                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                            super.onPageStarted(view, url, favicon)
+                                            currentUrl = url.orEmpty()
+                                            canGoBack = view?.canGoBack() == true
+                                        }
+
+                                        override fun onPageFinished(view: WebView?, url: String?) {
+                                            super.onPageFinished(view, url)
+                                            currentUrl = url.orEmpty()
+                                            canGoBack = view?.canGoBack() == true
+                                        }
+                                    }
+
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                            pageProgress = newProgress
+                                        }
+                                    }
+
+                                    loadUrl(targetUrl)
+                                    webViewRef = this
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }

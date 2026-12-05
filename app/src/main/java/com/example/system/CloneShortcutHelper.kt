@@ -63,6 +63,7 @@ object CloneShortcutHelper {
         val label = clone.customName.ifBlank { clone.targetAppName }
         val launchIntent = Intent(context, LaunchCloneActivity::class.java).apply {
             action = ACTION_LAUNCH_CLONE
+            data = Uri.parse("clonesaz://launch/${clone.cloneUuid}")
             putExtra(EXTRA_CLONE_ID, clone.id)
             putExtra(EXTRA_CLONE_UUID, clone.cloneUuid)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

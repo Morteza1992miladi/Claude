@@ -20,10 +20,11 @@
     <string name="clone_count_label">تعداد نسخه‌های کلون</string>
     <string name="icon_style_label">سبک رنگ‌آمیزی آیکون</string>
     <string name="auto_palette_button">تنوع رنگ خودکار</string>
-    <string name="create_all_button">ساخت %d کلون</string>
+    <string name="create_all_button">ساخت %d کلون مجزا</string>
+    <string name="create_shortcuts_button">ساخت %d میانبر رنگی</string>
     <string name="pinned_success">درخواست سنجاق «%s» به صفحه اصلی ارسال شد</string>
     <string name="pin_not_supported">لانچر گوشی از سنجاق خودکار میانبر پشتیبانی نمی‌کند</string>
     <string name="app_not_found">برنامه مقصد روی گوشی پیدا نشد</string>
-    <string name="web_isolated_badge">فضای ایزوله</string>
-    <string name="native_shortcut_badge">میانبر اختصاصی</string>
+    <string name="web_isolated_badge">فضای ایزوله (اکانت مجزا)</string>
+    <string name="native_shortcut_badge">میانبر اپ اصلی (یک اکانت)</string>
 </resources>

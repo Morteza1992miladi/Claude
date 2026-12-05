@@ -258,11 +258,18 @@ object CloneIconRenderer {
             "telegram" -> "TG"
             "instagram" -> "IG"
             "whatsapp" -> "WA"
+            "eitaa" -> "ET"
+            "rubika" -> "RB"
+            "bale" -> "BL"
+            "shad" -> "SH"
+            "soroush" -> "SP"
             "x" -> "X"
             "youtube" -> "YT"
             "gmail" -> "M"
+            "discord" -> "DC"
             "github" -> "GH"
             "reddit" -> "R"
+            "chatgpt" -> "AI"
             else -> {
                 val base = customName.ifBlank { targetAppName }.trim()
                 base.firstOrNull()?.uppercaseChar()?.toString() ?: "W"

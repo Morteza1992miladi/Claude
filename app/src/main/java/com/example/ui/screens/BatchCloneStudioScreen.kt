@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.CloneType
 import com.example.data.IconStyle
 import com.example.ui.BatchCloneStudioState
 import com.example.ui.components.ColorPalettePicker
@@ -94,6 +95,8 @@ fun BatchCloneStudioScreen(
     var expandedColorPickerIndex by remember { mutableStateOf<Int?>(null) }
     var paletteShuffleOffset by remember { mutableIntStateOf(3) }
 
+    val isIsolatedWeb = state.target.cloneType == CloneType.WEB_ISOLATED
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -102,7 +105,11 @@ fun BatchCloneStudioScreen(
                 title = {
                     Column {
                         Text(
-                            text = "ساخت کلون: ${state.target.targetAppName}",
+                            text = if (isIsolatedWeb) {
+                                "ساخت کلون مجزا: ${state.target.targetAppName}"
+                            } else {
+                                "ساخت میانبر رنگی: ${state.target.targetAppName}"
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -151,7 +158,10 @@ fun BatchCloneStudioScreen(
                         Icon(Icons.Filled.Check, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.create_all_button, state.count),
+                            text = stringResource(
+                                if (isIsolatedWeb) R.string.create_all_button else R.string.create_shortcuts_button,
+                                state.count
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -168,6 +178,33 @@ fun BatchCloneStudioScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isIsolatedWeb) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    }
+                ) {
+                    Text(
+                        text = if (isIsolatedWeb) {
+                            "فضای ایزوله فعال است: هر نسخه کوکی، حافظه و نشست جداگانه دارد و می‌توانید در هر کلون با یک حساب مستقل وارد شوید."
+                        } else {
+                            "هشدار: برنامه‌های نصب‌شده گوشی دیتای جداگانه ندارند. این میانبرها فقط با رنگ و نام اختصاصی همان برنامه اصلی گوشی را باز می‌کنند."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isIsolatedWeb) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        },
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             // Live preview strip of all 1..20 icons
             item {
                 Card(

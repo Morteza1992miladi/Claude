@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewFeature
 import com.example.R
 import com.example.data.CloneDatabase
 import com.example.data.CloneEntity
@@ -167,27 +169,7 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun findMatchingWebPreset(app: InstalledAppInfo): WebAppPreset? {
-        val pkg = app.packageName.lowercase()
-        val name = normalizeSearchText(app.appName)
-        return when {
-            pkg.contains("whatsapp") || name.contains("whatsapp") || name.contains("واتساپ") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "whatsapp" }
-            pkg.contains("telegram") || pkg.contains("nekogram") || name.contains("telegram") || name.contains("تلگرام") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "telegram" }
-            pkg.contains("instagram") || name.contains("instagram") || name.contains("اینستاگرام") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "instagram" }
-            pkg.contains("twitter") || name.contains("twitter") || name == "x" ->
-                WebAppCatalog.presets.firstOrNull { it.key == "x" }
-            pkg.contains("youtube") || name.contains("youtube") || name.contains("یوتیوب") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "youtube" }
-            pkg == "com.google.android.gm" || name.contains("gmail") || name.contains("جیمیل") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "gmail" }
-            pkg.contains("github") || name.contains("github") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "github" }
-            pkg.contains("reddit") || name.contains("reddit") ->
-                WebAppCatalog.presets.firstOrNull { it.key == "reddit" }
-            else -> null
-        }
+        return WebAppCatalog.matchForApp(app.packageName, normalizeSearchText(app.appName))
     }
 
     init {
@@ -437,6 +419,9 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.deleteById(clone.id)
             CloneShortcutHelper.removeShortcut(getApplication(), clone.cloneUuid)
+            if (clone.resolvedType() == CloneType.WEB_ISOLATED) {
+                deleteIsolatedWebProfile(clone.cloneUuid)
+            }
             _events.emit(UiEvent.ShowMessage("«${clone.customName}» حذف شد"))
         }
     }
@@ -446,9 +431,24 @@ class CloneViewModel(application: Application) : AndroidViewModel(application) {
             val matching = allClones.value.filter {
                 it.targetPackage == targetPackage && it.resolvedType() == cloneType
             }
-            matching.forEach { CloneShortcutHelper.removeShortcut(getApplication(), it.cloneUuid) }
+            matching.forEach {
+                CloneShortcutHelper.removeShortcut(getApplication(), it.cloneUuid)
+                if (cloneType == CloneType.WEB_ISOLATED) {
+                    deleteIsolatedWebProfile(it.cloneUuid)
+                }
+            }
             repository.deleteGroup(targetPackage, cloneType)
             _events.emit(UiEvent.ShowMessage("همه کلون‌های $targetAppName حذف شدند"))
+        }
+    }
+
+    private fun deleteIsolatedWebProfile(cloneUuid: String) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            try {
+                ProfileStore.getInstance().deleteProfile(cloneUuid)
+            } catch (_: Exception) {
+                // Safe no-op if profile is currently open or absent
+            }
         }
     }
 
